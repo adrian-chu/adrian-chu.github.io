@@ -55,7 +55,7 @@ Open `_site/index.html` in a browser. To serve it locally, run `python3 -m http.
 
 ## Layout and compatibility
 
-Body text uses Twentieth Century when the browser can access a locally installed copy, including one named Tw Cen MT. Other readers see Jost, bundled with the site under the [SIL Open Font License](site/assets/fonts/Jost-OFL.txt). Its single-storey “a”, adjusted scale, and true italics bring its appearance closer to the Google Site. The site name keeps the original Lato Light via Google Fonts. Mathematics is part of the document. Text and the table follow the height they need as the window changes size. Browser math fonts can make formulas and line breaks look slightly different from the original, especially in the database. Very long new formulas may need explicit line breaks.
+Body text and headings use the supplied Twentieth Century regular and bold TrueType files in `site/assets/fonts/`. Passages marked as italic in the source display in upright regular type. The site name keeps the original Lato Light via Google Fonts. Mathematics is part of the document. Text and the table follow the height they need as the window changes size. Browser math fonts can make formulas and line breaks look slightly different from the original, especially in the database. Very long new formulas may need explicit line breaks.
 
 The name at the top links to the homepage. The original Google Sites publishing interface and its branded information/report controls are omitted. Familiar page paths on the new host have small forwarding pages. The repository cannot redirect traffic at the old `sites.google.com` address.
 

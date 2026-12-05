@@ -1,67 +1,19 @@
 @font-face {
-  font-family: "Twentieth Century Local";
-  src: local("Tw Cen MT"), local("TwCenMT-Medium"), local("Twentieth Century Medium"), local("Twentieth Century Pro Medium");
+  font-family: "Twentieth Century";
+  src: url("fonts/Twentieth-Century.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
+  font-display: swap;
 }
 @font-face {
-  font-family: "Twentieth Century Local";
-  src: local("Tw Cen MT Bold"), local("TwCenMT-Bold"), local("Twentieth Century Bold"), local("Twentieth Century Pro Bold");
+  font-family: "Twentieth Century";
+  src: url("fonts/Twentieth-Century-Bold.ttf") format("truetype");
   font-style: normal;
   font-weight: 700;
-}
-@font-face {
-  font-family: "Twentieth Century Local";
-  src: local("Tw Cen MT Italic"), local("TwCenMT-MediumItalic"), local("Twentieth Century Medium Italic"), local("Twentieth Century Pro Medium Italic");
-  font-style: italic;
-  font-weight: 400;
-}
-@font-face {
-  font-family: "Twentieth Century Local";
-  src: local("Tw Cen MT Bold Italic"), local("TwCenMT-BoldItalic"), local("Twentieth Century Bold Italic"), local("Twentieth Century Pro Bold Italic");
-  font-style: italic;
-  font-weight: 700;
+  font-display: swap;
 }
 
-/* Jost has a single-storey a in stylistic set 1. Match line lengths to the original Google Site. */
-@font-face {
-  font-family: "Jost";
-  src: url("fonts/jost-roman.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 599;
-  font-feature-settings: "ss01" 1;
-  font-display: swap;
-  size-adjust: 94%;
-}
-@font-face {
-  font-family: "Jost";
-  src: url("fonts/jost-roman.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 600 900;
-  font-feature-settings: "ss01" 1;
-  font-display: swap;
-  size-adjust: 90.5%;
-}
-@font-face {
-  font-family: "Jost";
-  src: url("fonts/jost-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 100 599;
-  font-feature-settings: "ss01" 1;
-  font-display: swap;
-  size-adjust: 94%;
-}
-@font-face {
-  font-family: "Jost";
-  src: url("fonts/jost-italic.woff2") format("woff2");
-  font-style: italic;
-  font-weight: 600 900;
-  font-feature-settings: "ss01" 1;
-  font-display: swap;
-  size-adjust: 90.5%;
-}
-
-:root { --text-font: "Twentieth Century Local", "Twentieth Century", "Tw Cen MT", "Twentieth Century MT", "Twentieth Century Pro", "Jost", Arial, sans-serif; }
+:root { --text-font: "Twentieth Century", "Tw Cen MT", Arial, sans-serif; }
 * { box-sizing: border-box; }
 html { color-scheme: light; background: #fff; scroll-padding-top: 64px; }
 body { margin: 0; background: #fff; color: #000; font: 14pt/1.2 var(--text-font); }
@@ -73,9 +25,10 @@ a:focus-visible, summary:focus-visible { outline: 2px solid #5166a2; outline-off
 .site-header a:hover { text-decoration: none; }
 .subpage { width: calc(97.5% - 109.6px); max-width: 1138.4px; margin: 0 auto; padding: 32px 0 56px; overflow-wrap: break-word; }
 @media(max-width:767.98px) { .site-header a { font-size: 13pt; } .subpage { width: calc(92.5% - 25.25px); } }
-main { font-feature-settings: "ss01" 1; }
+/* Keep the emphasis markup for screen readers, but show prose emphasis upright. */
+main :is(em, i, cite, dfn, address, var) { font-style: normal; font-weight: 400; }
 main img { max-width: 100%; height: auto; }
-main math { font-family: math; font-feature-settings: normal; }
+main math { font-family: math; }
 main math[display="block"] { margin-block: .55em; }
 .skip { position: absolute; top: 0; left: -9999px; background: white; padding: 8px; z-index: 5; }
 .skip:focus { left: 8px; }
