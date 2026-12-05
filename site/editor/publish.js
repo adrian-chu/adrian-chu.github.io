@@ -81,34 +81,56 @@ export function recordPostBase(slug, base = {}) {
   });
 }
 
-function resolveBase(post, options) {
-  if (Object.hasOwn(options, 'baseSha')) {
-    return { sha: options.baseSha, ...(options.basePost ? { post: normalizePost(options.basePost) } : {}) };
+export function normalizeHome(input) {
+  if (!input || typeof input !== 'object' || typeof input.title !== 'string' || typeof input.summary !== 'string' || typeof input.body !== 'string') {
+    throw new PublishError('invalid', 'The homepage needs a title, subtitle and body.');
   }
-  if (options.basePost) return { post: normalizePost(options.basePost) };
-  return bases.get(post.slug) || { sha: null };
+  const home = { title: input.title.trim(), summary: input.summary.trim(), body: input.body };
+  if (!home.title || home.title.length > 200 || home.summary.length > 600) {
+    throw new PublishError('invalid', 'Add a homepage title up to 200 characters and keep the subtitle within 600 characters.');
+  }
+  if (new TextEncoder().encode(home.body).length > 300000) {
+    throw new PublishError('invalid', 'Keep the homepage body at most 300,000 UTF-8 bytes.');
+  }
+  return home;
 }
 
-function canonical(post) {
-  return JSON.stringify(normalizePost(post));
+const POST = {
+  name: 'post', normalize: normalizePost, key: post => post.slug,
+  path: post => `posts/${post.slug}.json`, url: post => PUBLISH_CONFIG.publicBase + post.slug + '/'
+};
+const HOME = {
+  name: 'homepage', normalize: normalizeHome, key: () => '/', path: () => 'pages/home.json',
+  url: () => PUBLISH_CONFIG.publicBase
+};
+
+function serializeDocument(document, type) {
+  return JSON.stringify(type.normalize(document), null, 2) + '\n';
 }
 
-export function assertUnchanged(post, current, base) {
+function resolveBase(post, options, type) {
+  const original = options.baseHome || options.basePost;
+  const initial = original ? { post: type.normalize(original) } : {};
+  if (Object.hasOwn(options, 'baseSha')) return { ...initial, sha: options.baseSha };
+  return original ? initial : bases.get(type.key(post)) || { sha: null };
+}
+
+export function assertUnchanged(post, current, base, type = POST) {
   if (!current) {
-    if (base?.sha || base?.post) {
-      throw new PublishError('conflict', 'The published source was deleted or moved after you opened it. Save your draft, then reopen the post before publishing.');
+    if (base?.sha || base?.post || type === HOME) {
+      throw new PublishError('conflict', 'The published source was deleted or moved after you opened it. Save your draft, then reopen the latest published version.');
     }
     return;
   }
   if (Object.hasOwn(base || {}, 'sha')) {
-    if (!base.sha) throw new PublishError('conflict', 'That URL name already belongs to a post. Choose another name, or open that published post to edit it.');
+    if (!base.sha) throw new PublishError('conflict', type === HOME ? 'Open the current homepage before publishing changes.' : 'That URL name already belongs to a post. Choose another name, or open that published post to edit it.');
     if (base.sha !== current.sha) {
-      throw new PublishError('conflict', 'This post changed on GitHub after you opened it. Your draft is safe. Reopen the latest published version and merge your changes before publishing.');
+      throw new PublishError('conflict', `This ${type.name} changed on GitHub after you opened it. Your draft is safe. Reopen the latest published version and merge your changes before publishing.`);
     }
-  } else if (!base?.post || canonical(base.post) !== canonical(current.post)) {
-    throw new PublishError('conflict', 'The published post no longer matches the version you started with. Reopen it and merge your draft before publishing.');
+  } else if (!base?.post || serializeDocument(base.post, type) !== serializeDocument(current.post, type)) {
+    throw new PublishError('conflict', `The published ${type.name} no longer matches the version you started with. Reopen it and merge your draft before publishing.`);
   }
-  if (base?.post && base.post.slug !== post.slug) {
+  if (type === POST && base?.post && base.post.slug !== post.slug) {
     throw new PublishError('conflict', 'The URL name differs from the original post. Save this as a new draft to create a separate post.');
   }
 }
@@ -151,7 +173,7 @@ async function github(path, { token = '', method = 'GET', body, fetchImpl = glob
       throw new PublishError('conflict', 'GitHub did not accept this revision. The file may have changed, or the branch may be protected. No automatic overwrite or retry was attempted. Reopen the current file on GitHub.');
     }
     if (method === 'PUT' && response.status >= 500) {
-      throw new PublishError('uncertain', 'GitHub returned a server error after receiving the post. Check the repository before retrying; the commit may have succeeded.');
+      throw new PublishError('uncertain', 'GitHub returned a server error after receiving the file. Check the repository before retrying because the commit may have succeeded.');
     }
     throw new PublishError('github', `GitHub returned status ${response.status}. Your local draft is unchanged.`);
   }
@@ -163,24 +185,36 @@ async function github(path, { token = '', method = 'GET', body, fetchImpl = glob
   }
 }
 
-export async function readCurrentPost(slug, { token = '', fetchImpl } = {}) {
+export async function readCurrentPost(slug, options = {}) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new PublishError('invalid', 'Invalid post URL name.');
-  const result = await github(`/contents/posts/${encodeURIComponent(slug)}.json?ref=main`, { token, fetchImpl });
+  return readSource({ slug }, POST, options);
+}
+
+async function readSource(document, type, { token = '', fetchImpl } = {}) {
+  const result = await github(`/contents/${type.path(document)}?ref=main`, { token, fetchImpl });
   if (!result) return null;
   if (result.type !== 'file' || typeof result.sha !== 'string' || result.encoding !== 'base64' || typeof result.content !== 'string') {
-    throw new PublishError('source', 'The repository source is not a supported post file. No changes were made.');
+    throw new PublishError('source', `The repository source is not a supported ${type.name} file. No changes were made.`);
   }
   let post;
-  try { post = normalizePost(JSON.parse(decodeUTF8(result.content))); }
-  catch { throw new PublishError('source', 'The existing post source cannot be read safely. Open it on GitHub before making changes.'); }
+  try {
+    const source = JSON.parse(decodeUTF8(result.content));
+    if (type === HOME && Object.keys(source).sort().join(',') !== 'body,summary,title') throw new Error('Unrecognized home fields');
+    post = type.normalize(source);
+  }
+  catch { throw new PublishError('source', `The existing ${type.name} source cannot be read safely. Open it on GitHub before making changes.`); }
   return { sha: result.sha, post };
 }
 
 /** Low-level writer exported for mocked tests; no UI or storage access. */
-export async function commitPost(input, { token, base = { sha: null }, onStatus = () => {}, fetchImpl } = {}) {
-  const post = normalizePost(input);
-  if (publishing) throw new PublishError('busy', 'A post is already being sent to GitHub. Wait for it to finish.');
-  if (uncertainWrites.has(post.slug)) throw new PublishError('uncertain', 'The previous commit result is uncertain. Check the file on GitHub and reload the editor before another attempt.');
+export function commitPost(input, options) { return commitDocument(input, POST, options); }
+export function commitHome(input, options) { return commitDocument(input, HOME, options); }
+
+async function commitDocument(input, type, { token, base = { sha: null }, onStatus = () => {}, fetchImpl } = {}) {
+  const post = type.normalize(input);
+  const key = type.key(post);
+  if (publishing) throw new PublishError('busy', 'A change is already being sent to GitHub. Wait for it to finish.');
+  if (uncertainWrites.has(key)) throw new PublishError('uncertain', 'The previous commit result is uncertain. Check the file on GitHub and reload the editor before another attempt.');
   if (!/^github_pat_[A-Za-z0-9_]+$/.test(token || '')) {
     throw new PublishError('authorization', 'Use a fine-grained GitHub token beginning with github_pat_.');
   }
@@ -192,34 +226,34 @@ export async function commitPost(input, { token, base = { sha: null }, onStatus 
       throw new PublishError('authorization', 'This account does not have write access to the blog repository. Local drafting remains available.');
     }
     onStatus('Checking that the published version has not changed…');
-    const current = await readCurrentPost(post.slug, { token, fetchImpl });
-    assertUnchanged(post, current, base);
-    onStatus('Saving the reviewed post to GitHub…');
+    const current = await readSource(post, type, { token, fetchImpl });
+    assertUnchanged(post, current, base, type);
+    onStatus(`Saving the reviewed ${type.name} to GitHub…`);
     let result;
     try {
-      result = await github(`/contents/posts/${encodeURIComponent(post.slug)}.json`, {
+      result = await github(`/contents/${type.path(post)}`, {
         token, method: 'PUT', fetchImpl,
         body: {
-          message: `${current ? 'Update' : 'Publish'} post: ${post.title}`,
-          content: encodeUTF8(serializePost(post)), branch: 'main',
+          message: `${current ? 'Update' : 'Publish'} ${type.name}: ${post.title}`,
+          content: encodeUTF8(serializeDocument(post, type)), branch: 'main',
           ...(current ? { sha: current.sha } : {})
         }
       });
     } catch (error) {
-      if (error.code === 'uncertain') uncertainWrites.add(post.slug);
+      if (error.code === 'uncertain') uncertainWrites.add(key);
       throw error;
     }
     if (!result?.content?.sha || !result?.commit?.sha) {
-      uncertainWrites.add(post.slug);
+      uncertainWrites.add(key);
       throw new PublishError('uncertain', 'GitHub returned an incomplete commit receipt. Check the repository before another attempt.');
     }
-    recordPostBase(post.slug, { sha: result.content.sha, post });
+    bases.set(key, { sha: result.content.sha, post });
     onStatus('Saved to GitHub. The website rebuild is starting.');
     return {
-      status: 'published', deployment: 'pending', slug: post.slug,
+      status: 'published', deployment: 'pending', ...(type === POST ? { slug: post.slug } : {}),
       sha: result.content.sha, blobSha: result.content.sha, commitSha: result.commit.sha,
-      url: `${PUBLISH_CONFIG.publicBase}${post.slug}/`,
-      fileUrl: `${WEB_ROOT}/blob/main/posts/${post.slug}.json`,
+      url: type.url(post),
+      fileUrl: `${WEB_ROOT}/blob/main/${type.path(post)}`,
       actionsUrl: `${WEB_ROOT}/actions`
     };
   } finally { publishing = false; }
@@ -282,9 +316,13 @@ function addDialogStyle() {
 }
 
 /** Final review and authorization. Never writes merely because the page loaded. */
-export async function publishPost(input, options = {}) {
-  const post = normalizePost(input);
-  const base = resolveBase(post, options);
+export function publishPost(input, options) { return publishDocument(input, POST, options); }
+export function publishHome(input, options) { return publishDocument(input, HOME, options); }
+
+async function publishDocument(input, type, options = {}) {
+  const post = type.normalize(input);
+  const base = resolveBase(post, options, type);
+  const editorURL = exists => type === HOME ? `${WEB_ROOT}/edit/main/${type.path(post)}` : githubEditorURL(post, exists);
   if (activeDialog) throw new PublishError('busy', 'Finish the open publishing dialog first.');
   activeDialog = true;
   addDialogStyle();
@@ -296,14 +334,14 @@ export async function publishPost(input, options = {}) {
   title.id = 'publish-dialog-title';
   inner.append(title, element('p', 'Your draft is saved only in this browser until you commit it to the blog repository.', 'pd-small'));
   const review = element('div', null, 'pd-review');
-  review.append(element('strong', post.title), element('div', `${PUBLISH_CONFIG.publicBase}${post.slug}/`), element('div', `posts/${post.slug}.json · ${PUBLISH_CONFIG.repository} · main`, 'pd-small'));
+  review.append(element('strong', post.title), element('div', type.url(post)), element('div', `${type.path(post)} · ${PUBLISH_CONFIG.repository} · main`, 'pd-small'));
   inner.append(review);
   const source = element('details', null, 'pd-source');
   const sourceText = element('textarea');
   sourceText.readOnly = true;
-  sourceText.value = serializePost(post);
-  sourceText.setAttribute('aria-label', 'Exact post JSON to publish');
-  source.append(element('summary', 'Review the exact post file'), sourceText);
+  sourceText.value = serializeDocument(post, type);
+  sourceText.setAttribute('aria-label', `Exact ${type.name} JSON to publish`);
+  source.append(element('summary', `Review the exact ${type.name} file`), sourceText);
   inner.append(source);
   const status = element('p', '', 'pd-status');
   status.setAttribute('role', 'status');
@@ -340,25 +378,25 @@ export async function publishPost(input, options = {}) {
       openGitHubButton.disabled = value || !prepared;
     };
     const webSection = element('section', null, 'pd-section');
-    webSection.append(element('h3', 'Continue on GitHub — no token needed'), element('p', 'Copy this post file, then paste it into GitHub’s editor. GitHub will ask you to sign in and review the commit. This page does not receive your password.', 'pd-small'));
+    webSection.append(element('h3', 'Continue on GitHub — no token needed'), element('p', `Copy this ${type.name} file, then paste it into GitHub’s editor. GitHub will ask you to sign in and review the commit. This page does not receive your password.`, 'pd-small'));
     const webActions = element('div', null, 'pd-actions');
-    const prepareButton = button('Check & copy post', async () => {
+    const prepareButton = button(`Check & copy ${type.name}`, async () => {
       setBusy(true);
       try {
-        onStatus('Checking the current post on GitHub…');
-        const current = await readCurrentPost(post.slug);
-        assertUnchanged(post, current, base);
+        onStatus(`Checking the current ${type.name} on GitHub…`);
+        const current = await readSource(post, type);
+        assertUnchanged(post, current, base, type);
         prepared = { exists: Boolean(current), sha: current?.sha || null, at: Date.now() };
         try {
-          await navigator.clipboard.writeText(serializePost(post));
+          await navigator.clipboard.writeText(serializeDocument(post, type));
           copied = true;
-          onStatus('Post copied. Open GitHub, paste the full file, review the changes, and commit to main.');
+          onStatus('File copied. Open GitHub, paste the full file, review the changes, and commit to main.');
         } catch {
           copied = false;
           source.open = true;
           sourceText.focus();
           sourceText.select();
-          onStatus('Clipboard access is unavailable. Copy the selected post file yourself, then open GitHub.');
+          onStatus('Clipboard access is unavailable. Copy the selected file yourself, then open GitHub.');
         }
         webInstructions.textContent = current
           ? 'On GitHub: compare the current file with the version you started from, replace its contents with the copied JSON, then review and commit. If someone changed it meanwhile, merge those changes first.'
@@ -374,7 +412,7 @@ export async function publishPost(input, options = {}) {
         onStatus('The last version check is over five minutes old. Check & copy again before opening GitHub.');
         return;
       }
-      window.open(githubEditorURL(post, prepared.exists), '_blank', 'noopener,noreferrer');
+      window.open(editorURL(prepared.exists), '_blank', 'noopener,noreferrer');
       onStatus(copied ? 'Continue in the GitHub tab: paste, review, and commit. Nothing has been published by this page.' : 'Continue in the GitHub tab with the JSON you copied. Nothing has been published by this page.');
       handoffButton.hidden = false;
     });
@@ -407,13 +445,13 @@ export async function publishPost(input, options = {}) {
     scopeCheck.checked = Boolean(accessToken);
     scopeLabel.append(scopeCheck, element('span', 'This token is limited to adrian-chu.github.io with Contents read/write permission.'));
     const tokenActions = element('div', null, 'pd-actions');
-    const publishButton = button('Commit reviewed post', async () => {
+    const publishButton = button(`Commit reviewed ${type.name}`, async () => {
       if (!scopeCheck.checked) { showError(new PublishError('authorization', 'Limit the token to this repository and confirm its permissions first.')); return; }
       const candidate = tokenInput.value.trim() || accessToken;
       if (!candidate) { tokenInput.focus(); showError(new PublishError('authorization', 'Enter your fine-grained token, or use the GitHub editor option above.')); return; }
       setBusy(true);
       try {
-        const result = await commitPost(post, { token: candidate, base, onStatus });
+        const result = await commitDocument(post, type, { token: candidate, base, onStatus });
         accessToken = candidate;
         tokenInput.value = '';
         committedResult = result;
@@ -438,7 +476,7 @@ export async function publishPost(input, options = {}) {
     tokenSection.append(tokenLabel, scopeLabel, tokenActions);
     inner.append(tokenSection, status);
     const footer = element('div', null, 'pd-actions');
-    const handoffButton = button('Return to drafting', () => done({ status: 'handoff', slug: post.slug, fileUrl: githubEditorURL(post, prepared?.exists), url: `${PUBLISH_CONFIG.publicBase}${post.slug}/` }));
+    const handoffButton = button('Return to drafting', () => done({ status: 'handoff', slug: post.slug, fileUrl: editorURL(prepared?.exists), url: type.url(post) }));
     handoffButton.hidden = true;
     const cancelButton = button('Cancel', () => done(committedResult || { status: 'cancelled', slug: post.slug }), 'pd-close');
     controls.push(cancelButton, handoffButton);

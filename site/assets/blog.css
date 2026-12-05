@@ -130,3 +130,6 @@ body.notebook {
 }
 
 .notebook-tools { display: flex; align-items: center; gap: clamp(10px, 3vw, 22px); }
+
+/* The homepage introduction is optional and participates in normal flow. */
+.notebook-home-body { margin-bottom: clamp(28px, 5vw, 52px); }

@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+test('a homepage revision reaches the reader page, linked post, feed, and studio baseline', (t) => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'blog-home-build-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const file = (...parts) => path.join(tmp, ...parts);
+  for (const dir of ['pages', 'posts', 'site/assets', 'build']) mkdirSync(file(dir), { recursive: true });
+  for (const name of ['site.py', 'blog_theme.py', 'render.cjs']) cpSync(path.join(root, 'build', name), file('build', name));
+  symlinkSync(path.join(root, 'frontend'), file('frontend'), 'dir');
+  symlinkSync(path.join(root, 'node_modules'), file('node_modules'), 'dir');
+  writeFileSync(file('site/assets/math-blog.css'), '/* fixture */');
+  const home = { title: 'Geometry & topology', summary: 'Updates on geometry', body: 'A **drafted** introduction with $x^2$.' };
+  const serialized = JSON.stringify(home, null, 2) + '\n';
+  writeFileSync(file('pages/home.json'), serialized);
+  writeFileSync(file('posts/spheres.json'), JSON.stringify({ title: 'Spheres', slug: 'spheres', summary: 'An example', body: 'Post body.' }));
+  execFileSync('python3', ['build/site.py'], { cwd: tmp });
+  const read = (...parts) => readFileSync(file('_site', ...parts), 'utf8');
+  const index = read('index.html');
+  assert.match(index, /<h1>Geometry &amp; topology<\/h1>/);
+  assert.match(index, /<p>Updates on geometry<\/p>/);
+  assert.match(index, /<strong>drafted<\/strong>/);
+  assert.match(index, /class="katex"/);
+  assert.match(index, /class="notebook-entry"><a href="\/spheres\/"/);
+  assert.match(index, /href="\/editor\/\?page=home"/);
+  assert.equal(JSON.parse(read('blog-index.json')).length, 1);
+  assert.match(read('spheres', 'index.html'), /<title>Spheres \| Geometry &amp; topology<\/title>/);
+  assert.match(read('feed.xml'), /<title>Geometry &amp; topology<\/title>/);
+  assert.match(read('feed.xml'), /<description>Updates on geometry<\/description>/);
+  const sha = createHash('sha1').update('blob ' + Buffer.byteLength(serialized) + '\0').update(serialized).digest('hex');
+  const data = JSON.parse(read('home-data.json'));
+  assert.deepEqual(data, { home, sha });
+});

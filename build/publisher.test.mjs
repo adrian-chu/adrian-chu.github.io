@@ -196,3 +196,47 @@ await test('legacy semantic baseline rejects changed source content', () => {
     sha: oldSha, post: { ...post, title: 'Changed' }
   }, { post }), { code: 'conflict' });
 });
+
+const initialHome = { title: 'Math notebook', summary: 'Surfaces', body: '' };
+
+await test('homepage edits update the fixed file, authorized branch and actual root URL', async () => {
+  const updated = { ...initialHome, body: 'A formula $x^2$.' };
+  const mock = mockFetch([{ json: repository }, { json: contents(initialHome) }, { json: receipt }]);
+  const result = await publisher.commitHome(updated, { token, base: { sha: oldSha }, fetchImpl: mock.fetchImpl });
+  assert.equal(result.blobSha, newSha);
+  assert.equal(result.url, 'https://adrian-chu.github.io/');
+  assert.ok(result.fileUrl.endsWith('/blob/main/pages/home.json'));
+  assert.ok(mock.calls[1].url.endsWith('/contents/pages/home.json?ref=main'));
+  assert.ok(mock.calls[2].url.endsWith('/contents/pages/home.json'));
+  assert.equal(mock.calls[2].options.method, 'PUT');
+  const request = JSON.parse(mock.calls[2].options.body);
+  assert.equal(request.sha, oldSha);
+  assert.equal(request.branch, 'main');
+  assert.deepEqual(JSON.parse(Buffer.from(request.content, 'base64').toString('utf8')), updated);
+});
+
+await test('a homepage draft cannot overwrite a newer or missing source or an unrecognized schema', async () => {
+  for (const [response, base, code] of [
+    [{ json: contents(initialHome) }, { sha: newSha }, 'conflict'],
+    [{ json: contents(initialHome) }, { sha: null }, 'conflict'],
+    [{ status: 404 }, { sha: oldSha }, 'conflict'],
+    [{ json: contents({ ...initialHome, body: 'Other writer' }) }, { post: initialHome }, 'conflict'],
+    [{ json: contents({ ...initialHome, links: [] }) }, { sha: oldSha }, 'source']
+  ]) {
+    const mock = mockFetch([{ json: repository }, response]);
+    await assert.rejects(publisher.commitHome(initialHome, { token, base, fetchImpl: mock.fetchImpl }), { code });
+    assert.ok(mock.calls.every(call => call.options.method === 'GET'));
+  }
+});
+
+await test('GitHub rejects racing homepage update without an automatic retry', async () => {
+  const mock = mockFetch([{ json: repository }, { json: contents(initialHome) }, { status: 409 }]);
+  await assert.rejects(publisher.commitHome(initialHome, { token, base: { sha: oldSha }, fetchImpl: mock.fetchImpl }), { code: 'conflict' });
+  assert.equal(mock.calls.filter(call => call.options.method === 'PUT').length, 1);
+});
+
+await test('homepage can omit visible subtitle and body, and still requires a valid title', () => {
+  assert.deepEqual(publisher.normalizeHome({ title: ' Blog ', summary: '', body: '' }), {title:'Blog',summary:'',body:''});
+  assert.throws(() => publisher.normalizeHome({ ...initialHome, title: '   ' }), { code: 'invalid' });
+  assert.throws(() => publisher.normalizeHome({ ...initialHome, body: '漢'.repeat(100001) }), { code: 'invalid' });
+});

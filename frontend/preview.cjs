@@ -1,9 +1,16 @@
+const { renderHome } = require('./home.cjs');
 const { renderPost } = require('./renderer.cjs');
 const title = document.getElementById('preview-title');
 const summary = document.getElementById('preview-summary');
 const content = document.getElementById('preview-content');
 const notice = document.getElementById('preview-notice');
 const reader = document.querySelector('.notebook-reader');
+const intro = title.closest('header');
+const posts = document.getElementById('preview-posts');
+const postList = posts.querySelector('ul');
+posts.addEventListener('click', event => {
+  if (event.target.closest('a')) event.preventDefault();
+});
 let revision = null;
 let editable = true;
 let heightFrame = 0;
@@ -43,7 +50,15 @@ window.addEventListener('message', event => {
   revision = incoming.revision ?? null;
   editable = incoming.editable !== false;
   try {
-    const result = renderPost(post);
+    const isHome = incoming.kind === 'home';
+    const result = isHome ? renderHome(post, incoming.posts || []) : renderPost(post);
+    reader.className = isHome ? 'notebook-index' : 'notebook-reader';
+    intro.className = isHome ? 'notebook-intro' : 'notebook-post-intro';
+    content.classList.toggle('notebook-home-body', isHome);
+    content.classList.toggle('post-content', !isHome);
+    content.hidden = isHome && !result.html;
+    postList.innerHTML = isHome ? result.entriesHtml : '';
+    posts.hidden = !isHome;
     title.innerHTML = result.titleHtml;
     summary.innerHTML = result.summaryHtml;
     summary.hidden = !summary.textContent;

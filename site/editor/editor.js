@@ -60,7 +60,13 @@ function readStoredDrafts() {
   return data.drafts;
 }
 
+const isHome = (draft = current) => draft?.kind === 'home';
+const HOME_DRAFT_ID = 'site-home';
+const validHome = (page) => page && ['title', 'summary', 'body'].every(key => typeof page[key] === 'string');
+function homeFields(page) { return { title: page.title, summary: page.summary || '', body: page.body }; }
+
 function postObject(draft = current) {
+  if (isHome(draft)) return homeFields(draft);
   return { slug: draft.slug, title: draft.title, summary: draft.summary || '', body: draft.body };
 }
 
@@ -136,7 +142,7 @@ function updateDraftBadge() {
   if (!current) return;
   const hasChanges = current.isNew || !samePost(postObject(), current.basePost);
   $('local-changes').textContent = current.deploymentPending && !hasChanges ? 'Publication processing' : hasChanges ? 'Local draft' : 'Published';
-  $('post-kind').textContent = current.isNew ? 'NEW POST' : 'EDIT POST';
+  $('post-kind').textContent = isHome() ? 'HOME PAGE' : current.isNew ? 'NEW POST' : 'EDIT POST';
 }
 
 function updateMetadata() {
@@ -153,17 +159,30 @@ function updateMetadata() {
 function changeAddress() {
   const url = new URL(location.href);
   url.search = '';
-  if (current.isNew) url.searchParams.set('draft', current.id);
+  if (isHome()) url.searchParams.set('page', 'home');
+  else if (current.isNew) url.searchParams.set('draft', current.id);
   else url.searchParams.set('post', current.slug);
   history.replaceState({}, '', url);
 }
 
 function showDraft(draft) {
   current = structuredClone(draft);
+  const home = isHome();
+  $('editor-layout').classList.toggle('home-edit', home);
+  $('home-help').hidden = !home;
+  $('post-settings').hidden = home;
+  $('title-label').textContent = home ? 'Home page title' : 'Post title';
+  $('summary-label').textContent = home ? 'Home page subtitle' : 'Short description';
+  $('body-label').textContent = home ? 'Introduction (optional)' : 'Post text and LaTeX';
+  $('post-title').placeholder = home ? 'Give your home page a title' : 'Give your post a title';
+  $('post-summary').placeholder = home ? 'Add a subtitle (optional)' : 'Add a short description (optional)';
+  $('body').placeholder = home ? 'Add introductory text or LaTeX above your posts…' : 'Start writing…\n\nType $x^2$ for inline mathematics, or use the equation buttons above.';
+  updatePreviewHint();
   $('post-title').value = current.title;
   $('post-summary').value = current.summary || '';
   $('post-slug').value = current.slug;
   $('body').value = current.body;
+  refreshFontSize();
   undoStack = [];
   redoStack = [];
   lastTypingTime = 0;
@@ -176,7 +195,7 @@ function showDraft(draft) {
   renderPostList();
   queuePreview();
   closeSidebar();
-  if (!current.isNew) {
+  if (!current.isNew && !isHome()) {
     const baseline = { slug: current.slug, sha: current.baseSha, post: structuredClone(current.basePost) };
     void publishModulePromise.then((module) => module?.recordPostBase(baseline.slug, { sha: baseline.sha, post: baseline.post })).catch((error) => notice(`This draft's original version could not be read: ${error.message} Export it before discarding or reopening it.`, 'error'));
   }
@@ -210,7 +229,12 @@ function renderPostList() {
   container.replaceChildren();
   const query = $('post-search').value.toLowerCase().trim();
   const items = current && !drafts.some((draft) => draft.id === current.id) ? [current, ...drafts] : drafts;
-  const unpublished = items.filter((draft) => draft.isNew && (!query || `${draft.title} ${draft.slug}`.toLowerCase().includes(query))).sort((a, b) => b.updatedAt - a.updatedAt);
+  const homeDraft = isHome() ? current : drafts.find(draft => isHome(draft));
+  $('home-detail').textContent = homeDraft && !samePost(postObject(homeDraft), homeDraft.basePost) ? 'Local changes' : 'Edit your blog homepage';
+  if (isHome()) $('open-home').setAttribute('aria-current', 'page');
+  else $('open-home').removeAttribute('aria-current');
+  const postDrafts = items.filter(draft => !isHome(draft));
+  const unpublished = postDrafts.filter((draft) => draft.isNew && (!query || `${draft.title} ${draft.slug}`.toLowerCase().includes(query))).sort((a, b) => b.updatedAt - a.updatedAt);
   const addGroup = (title, nodes) => {
     if (!nodes.length) return;
     const group = document.createElement('div'); group.className = 'post-group';
@@ -219,9 +243,9 @@ function renderPostList() {
   };
   addGroup('Drafts', unpublished.map((draft) => postButton(draft, draft)));
   const entries = [...publishedPosts];
-  for (const draft of items.filter((draft) => !draft.isNew)) if (!entries.some((item) => item.slug === draft.slug)) entries.unshift({ slug: draft.slug, title: draft.title });
+  for (const draft of postDrafts.filter((draft) => !draft.isNew)) if (!entries.some((item) => item.slug === draft.slug)) entries.unshift({ slug: draft.slug, title: draft.title });
   const filtered = entries.filter((item) => !query || `${item.title} ${item.slug}`.toLowerCase().includes(query));
-  addGroup('Published', filtered.map((item) => postButton(item, items.find((draft) => !draft.isNew && draft.slug === item.slug))));
+  addGroup('Published', filtered.map((item) => postButton(item, postDrafts.find((draft) => !draft.isNew && draft.slug === item.slug))));
   if (!container.children.length) {
     const empty = document.createElement('p'); empty.className = 'sidebar-empty'; empty.textContent = query ? 'No matching posts.' : 'Your posts will appear here.'; container.append(empty);
   }
@@ -229,7 +253,7 @@ function renderPostList() {
 
 function chooseDraft(id) {
   if (publishing || loading) return;
-  if (current) persistDraft();
+  if (current && !persistDraft()) return;
   const draft = drafts.find((item) => item.id === id);
   if (!draft) return;
   notice('');
@@ -242,10 +266,39 @@ async function fetchJson(url) {
   return response.json();
 }
 
+async function publishedHomeDraft() {
+  const data = await fetchJson(new URL('home-data.json', baseURL));
+  if (!validHome(data?.home) || !/^[a-f0-9]{40}$/i.test(data.sha || '')) throw new Error('Could not load the home page and its published version.');
+  return makeDraft(data.home, { id: HOME_DRAFT_ID, kind: 'home', isNew: false, baseSha: data.sha, basePost: homeFields(data.home) });
+}
+
+async function openHome({ initial = false } = {}) {
+  if ((!initial && loading) || publishing) return;
+  if (current && !persistDraft()) return;
+  const local = drafts.find(draft => isHome(draft));
+  loading = true; updateControls(); saveState('Loading home page…', 'unsaved');
+  try {
+    const online = await publishedHomeDraft();
+    const keepLocal = local && !samePost(postObject(local), local.basePost);
+    // Keep the newly committed version while GitHub Pages is catching up.
+    const pending = local?.deploymentPending && online.baseSha === local.publishedFromSha && online.baseSha !== local.baseSha;
+    if (keepLocal || pending) {
+      showDraft(local);
+      notice(keepLocal && local.baseSha !== online.baseSha ? 'Your local draft was restored. The published home page has changed. Publishing will check for a conflict.' : pending ? 'Your last publication is still processing. The local version is open.' : 'Your local home page draft was restored.');
+    } else {
+      showDraft(online);
+      notice('');
+    }
+  } catch (error) {
+    if (local) { showDraft(local); notice(`The published home page could not be loaded. Your local draft is open. ${error.message}`, 'error'); }
+    else { if (!current) showDraft(makeDraft()); notice(error.message, 'error'); }
+  } finally { loading = false; updateControls(); }
+}
+
 async function openPublished(slug, { initial = false } = {}) {
   if ((!initial && loading) || publishing) return;
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) { notice('That post address is not valid.', 'error'); return; }
-  if (current) persistDraft();
+  if (current && !persistDraft()) return;
   const ownNavigation = ++navigationRevision;
   loading = true; updateControls();
   saveState('Loading post…', 'unsaved');
@@ -269,19 +322,20 @@ async function openPublished(slug, { initial = false } = {}) {
 function updateControls() {
   $('publish').disabled = loading || publishing || !current || !!previewError || acknowledgedRevision !== previewRevision;
   $('publish').textContent = publishing ? 'Publishing…' : 'Review & publish';
-  for (const id of ['post-title', 'post-summary', 'body', 'new-post', 'import-draft', 'import-file', 'discard-draft', 'sections']) $(id).disabled = loading || publishing;
+  for (const id of ['post-title', 'post-summary', 'body', 'open-home', 'new-post', 'import-draft', 'import-file', 'discard-draft', 'sections']) $(id).disabled = loading || publishing;
   $('post-slug').disabled = loading || publishing || !current?.isNew;
+  $('font-size').disabled = loading || publishing;
   for (const button of document.querySelectorAll('[data-format]')) button.disabled = loading || publishing;
   updateHistoryControls();
 }
 
 function previewPost() {
-  return { ...postObject(), title: current.title || 'Untitled post' };
+  return { ...postObject(), title: current.title || (isHome() ? 'Untitled home page' : 'Untitled post') };
 }
 
 function sendPreview() {
   if (!current) return;
-  $('preview-frame').contentWindow.postMessage({ type: 'blog-preview', revision: previewRevision, editable: mode === 'write', post: previewPost() }, '*');
+  $('preview-frame').contentWindow.postMessage({ type: 'blog-preview', revision: previewRevision, editable: mode === 'write', kind: isHome() ? 'home' : 'post', post: previewPost(), ...(isHome() ? { posts: publishedPosts } : {}) }, '*');
   clearTimeout(previewTimeout);
   const expected = previewRevision;
   previewTimeout = setTimeout(() => {
@@ -318,12 +372,16 @@ function sizePreview() {
   for (const button of document.querySelectorAll('[data-width]')) button.setAttribute('aria-pressed', String(button.dataset.width === String(previewPreset)));
 }
 
+function updatePreviewHint() {
+  $('preview-hint').textContent = mode === 'write' ? 'Click a paragraph to edit it.' : `This is how readers will see your ${isHome() ? 'home page' : 'post'}.`;
+}
+
 function setMode(next) {
   mode = next;
   $('editor-layout').classList.toggle('reader-mode', mode === 'preview');
   $('mode-write').setAttribute('aria-pressed', String(mode === 'write'));
   $('mode-preview').setAttribute('aria-pressed', String(mode === 'preview'));
-  $('preview-hint').textContent = mode === 'write' ? 'Click a paragraph to edit it.' : 'This is how readers will see your post.';
+  updatePreviewHint();
   requestAnimationFrame(sizePreview);
   sendPreview();
 }
@@ -430,6 +488,11 @@ function format(kind) {
 
 function validatePost(post) {
   if (!post.title.trim() || post.title.length > 200) return { field: 'post-title', message: 'Add a title of no more than 200 characters.' };
+  if (isHome()) {
+    if (post.summary.length > 600) return { field: 'post-summary', message: 'Keep the subtitle within 600 characters.' };
+    if (new TextEncoder().encode(post.body).length > MAX_BYTES) return { field: 'body', message: 'Keep the introduction within 300 KB.' };
+    return null;
+  }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug) || post.slug.length > 80 || RESERVED.has(post.slug)) return { field: 'post-slug', message: 'Choose a post address with lowercase letters, numbers, and single hyphens, up to 80 characters. This address must not be reserved.' };
   if (post.summary.length > 600) return { field: 'post-summary', message: 'Keep the short description within 600 characters.' };
   if (!post.body.trim()) return { field: 'body', message: 'Write some text before publishing.' };
@@ -453,21 +516,25 @@ async function reviewAndPublish() {
   publishing = true; updateControls();
   try {
     const module = await publishModulePromise;
-    if (!module?.publishPost) throw new Error('Publishing could not load. Reload to try again.');
-    const result = await module.publishPost(post, { baseSha: current.isNew ? null : current.baseSha, basePost: current.basePost, onStatus: (message) => notice(typeof message === 'string' ? message : message?.message || 'Preparing publication…') });
+    const publish = isHome() ? module?.publishHome : module?.publishPost;
+    if (!publish) throw new Error('Publishing could not load. Reload to try again.');
+    const result = await publish(post, { baseSha: current.isNew ? null : current.baseSha, basePost: current.basePost, onStatus: (message) => notice(typeof message === 'string' ? message : message?.message || 'Preparing publication…') });
     if (result?.status === 'published') {
       current.isNew = false;
       current.basePost = structuredClone(post);
+      if (isHome()) current.publishedFromSha = current.baseSha;
       current.baseSha = result.blobSha || result.sha || current.baseSha;
       current.deploymentPending = true;
       current.slugManual = true;
-      const entry = { slug: post.slug, title: post.title, summary: post.summary, url: result.url || `/${post.slug}/`, sha: current.baseSha };
-      const index = publishedPosts.findIndex((item) => item.slug === post.slug);
-      if (index < 0) publishedPosts.unshift(entry); else publishedPosts[index] = entry;
+      if (!isHome()) {
+        const entry = { slug: post.slug, title: post.title, summary: post.summary, url: result.url || `/${post.slug}/`, sha: current.baseSha };
+        const index = publishedPosts.findIndex((item) => item.slug === post.slug);
+        if (index < 0) publishedPosts.unshift(entry); else publishedPosts[index] = entry;
+      }
       persistDraft(); changeAddress(); updateMetadata(); updateDraftBadge();
       notice('Your changes were saved for publication. The public site is still updating.', 'success', result.actionsUrl ? { label: 'Check publication status', url: result.actionsUrl } : undefined);
     } else if (result?.status === 'handoff') {
-      notice('Finish reviewing and saving the post in the GitHub tab. This local draft has been kept; publication is not yet confirmed.', 'info');
+      notice(`Finish reviewing and saving the ${isHome() ? 'home page' : 'post'} in the GitHub tab. This local draft has been kept. Publication is not yet confirmed.`, 'info');
     } else if (result?.status === 'cancelled') notice('Publication cancelled. Your local draft is saved.');
   } catch (error) { notice(`Could not publish: ${error.message} Your local draft is still available.`, 'error'); }
   finally { publishing = false; updateControls(); }
@@ -491,7 +558,9 @@ async function discardLocalDraft() {
   clearTimeout(saveTimer);
   try {
     let replacement = makeDraft();
-    if (!previous.isNew) {
+    if (isHome(previous)) {
+      replacement = await publishedHomeDraft();
+    } else if (!previous.isNew) {
       // Fetch a safe replacement before removing any local writing.
       const [index, post] = await Promise.all([
         fetchJson(new URL('blog-index.json', baseURL)),
@@ -540,6 +609,12 @@ $('body').addEventListener('input', () => {
 });
 $('body').addEventListener('select', () => { lastSelection = { start: $('body').selectionStart, end: $('body').selectionEnd }; });
 $('body').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+    if (!current || loading || publishing) return;
+    event.preventDefault();
+    replaceSelection('  \n');
+    return;
+  }
   if (event.ctrlKey || event.metaKey) {
     const key = event.key.toLowerCase();
     if (key === 'z') { event.preventDefault(); restoreHistory(event.shiftKey ? redoStack : undoStack, event.shiftKey ? undoStack : redoStack); }
@@ -554,11 +629,12 @@ for (const button of document.querySelectorAll('[data-format]')) {
 $('undo').addEventListener('click', () => restoreHistory(undoStack, redoStack));
 $('redo').addEventListener('click', () => restoreHistory(redoStack, undoStack));
 $('post-search').addEventListener('input', renderPostList);
-$('new-post').addEventListener('click', () => { if (current) persistDraft(); notice(''); showDraft(makeDraft()); setMode('write'); $('post-title').focus(); });
+$('open-home').addEventListener('click', async () => { await openHome(); if (isHome()) { setMode('write'); $('post-title').focus(); } });
+$('new-post').addEventListener('click', () => { if (current && !persistDraft()) return; notice(''); showDraft(makeDraft()); setMode('write'); $('post-title').focus(); });
 $('publish').addEventListener('click', reviewAndPublish);
 $('discard-draft').addEventListener('click', () => {
   if (!current || publishing || loading) return;
-  $('discard-description').textContent = current.isNew ? 'This removes this draft saved on this device and opens a clean new post. Export it first if you want to keep a copy.' : 'This removes your local changes and reopens the latest published version. It never deletes the published post. Export your draft first if you want to keep a copy.';
+  $('discard-description').textContent = current.isNew ? 'This removes this draft saved on this device and opens a clean new post. Export it first if you want to keep a copy.' : 'This removes your local changes and reopens the latest published version. The public site stays unchanged. Export your draft first if you want to keep a copy.';
   $('discard-error').hidden = true;
   $('discard-dialog').showModal();
 });
@@ -597,9 +673,9 @@ $('help-close').addEventListener('click', () => $('help-dialog').close());
 $('export-draft').addEventListener('click', () => {
   if (!current) return;
   persistDraft();
-  const data = { format: 'math-blog-draft', version: 1, post: postObject(), editing: current.isNew ? null : { baseSha: current.baseSha, basePost: current.basePost } };
+  const data = { format: 'math-blog-draft', version: 1, ...(isHome() ? { kind: 'home' } : {}), post: postObject(), editing: current.isNew ? null : { baseSha: current.baseSha, basePost: current.basePost } };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${slugify(current.slug || current.title) || 'untitled-post'}.json`; anchor.click();
+  const anchor = document.createElement('a'); anchor.href = url; anchor.download = isHome() ? 'home-page-draft.json' : `${slugify(current.slug || current.title) || 'untitled-post'}.json`; anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 $('import-draft').addEventListener('click', () => $('import-file').click());
@@ -609,11 +685,20 @@ $('import-file').addEventListener('change', async () => {
     if (file.size > 1000000) throw new Error('Choose a draft file smaller than 1 MB.');
     const data = JSON.parse(await file.text());
     const post = data?.format === 'math-blog-draft' && data.version === 1 ? data.post : data;
+    if (data?.format === 'math-blog-draft' && data.version === 1 && data.kind === 'home') {
+      if (!validHome(post) || post.title.length > 200 || post.summary.length > 600 || new TextEncoder().encode(post.body).length > MAX_BYTES ||
+          !validHome(data.editing?.basePost) || !/^[a-f0-9]{40}$/i.test(data.editing?.baseSha || '')) throw new Error('This file does not contain a supported home page draft and base version.');
+      if (current && !persistDraft()) return;
+      const existing = drafts.find(draft => isHome(draft));
+      if (existing && !samePost(postObject(existing), existing.basePost)) throw new Error('A local home page draft already exists. Export and discard it before importing another.');
+      showDraft(makeDraft(post, { id: HOME_DRAFT_ID, kind: 'home', isNew: false, baseSha: data.editing.baseSha, basePost: homeFields(data.editing.basePost), touched: true }));
+      persistDraft(); setMode('write'); notice('Imported your home page draft. Review and publish when ready.'); return;
+    }
     if (!post || typeof post.title !== 'string' || typeof post.body !== 'string' || typeof post.slug !== 'string' || post.title.length > 200 || String(post.summary || '').length > 600 || new TextEncoder().encode(post.body).length > MAX_BYTES) throw new Error('This file does not contain a supported post draft.');
     const editing = data?.format === 'math-blog-draft' && data.version === 1 && data.editing;
     const canContinueEdit = editing && /^[0-9a-f]{40}$/i.test(editing.baseSha || '') && editing.basePost?.slug === post.slug && typeof editing.basePost?.title === 'string' && typeof editing.basePost?.body === 'string';
     if (canContinueEdit && drafts.some((draft) => !draft.isNew && draft.slug === post.slug)) throw new Error('A local draft for this published post already exists. Export and discard that draft before importing another version.');
-    if (current) persistDraft();
+    if (current && !persistDraft()) return;
     showDraft(makeDraft({ ...post, summary: typeof post.summary === 'string' ? post.summary : '' }, canContinueEdit ? { isNew: false, baseSha: editing.baseSha, basePost: editing.basePost, slugManual: true, touched: true } : { touched: true }));
     persistDraft(); setMode('write');
     notice(canContinueEdit ? 'Imported your edited draft with its original version. Publishing will check whether the online post has changed before replacing it.' : 'Imported as a new local draft. Choose an unused address before publishing; importing does not replace a published post.');
@@ -633,7 +718,9 @@ async function initialize() {
     publishedPosts = Array.isArray(data) ? data.filter((post) => post && typeof post.slug === 'string' && typeof post.title === 'string') : [];
   } catch (error) { notice(`Published posts could not be loaded. You can still write and save local drafts. ${error.message}`, 'error'); }
   const params = new URLSearchParams(location.search);
-  if (params.has('post')) {
+  if (params.get('page') === 'home') {
+    await openHome({ initial: true });
+  } else if (params.has('post')) {
     await openPublished(params.get('post'), { initial: true });
   } else {
     const local = params.has('draft') && drafts.find((draft) => draft.id === params.get('draft'));
@@ -642,4 +729,6 @@ async function initialize() {
   if (!current) showDraft(makeDraft());
   loading = false; updateControls(); sizePreview();
 }
+import { bindFontSize } from './font-size.js';
+const refreshFontSize = bindFontSize({ field: $('body'), picker: $('font-size'), replaceSelection });
 void initialize();

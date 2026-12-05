@@ -1,6 +1,7 @@
 /* One renderer is used at build time and in the sandboxed author preview. */
 const MarkdownIt = require('markdown-it');
 const katex = require('katex');
+const { addFontSizes } = require('./font-size.cjs');
 
 const MAX_BODY = 300000; // UTF-8 bytes, shared with the publishing validator.
 const ID = '[A-Za-z][A-Za-z0-9_.:-]{0,127}';
@@ -165,6 +166,7 @@ function createMarkdown() {
   md.validateLink = url => originalValidate(url) && !/^(?:data|file|blob):/i.test(url.trim()) && (!/^[a-z][a-z0-9+.-]*:/i.test(url) || /^(https?|mailto):/i.test(url));
   addMath(md);
   addAnchors(md);
+  addFontSizes(md);
   const defaultTableOpen = md.renderer.rules.table_open || ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
   md.renderer.rules.table_open = (...args) => `<div class="table-scroll" role="region" aria-label="Scrollable table" tabindex="0">${defaultTableOpen(...args)}`;
   md.renderer.rules.table_close = () => '</table></div>\n';

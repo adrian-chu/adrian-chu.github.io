@@ -1,4 +1,4 @@
-"""Build the public blog. Only JSON posts explicitly committed in posts/ become public."""
+"""Build the blog from its published homepage and posts."""
 from __future__ import annotations
 import hashlib
 import html
@@ -20,6 +20,18 @@ ALIASES = {"home-page": "/", "the-p-widths-database": "/p-widths/",
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 KEYS = {"slug", "title", "summary", "body"}
 
+def git_blob_sha(raw: bytes) -> str:
+    return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+
+def load_home(path: Path) -> tuple[dict, str]:
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    if not isinstance(data, dict) or set(data) != {"title", "summary", "body"} or any(not isinstance(value, str) for value in data.values()):
+        raise ValueError(f"{path.name}: expected title, summary and body strings")
+    if not data["title"].strip() or len(data["title"]) > 200 or len(data["summary"]) > 600 or len(data["body"].encode("utf-8")) > 300000:
+        raise ValueError(f"{path.name}: invalid homepage title, summary, or body length")
+    return data, git_blob_sha(raw)
+
 def load_post(path: Path) -> tuple[dict, str]:
     raw = path.read_bytes()
     data = json.loads(raw)
@@ -32,8 +44,7 @@ def load_post(path: Path) -> tuple[dict, str]:
         raise ValueError(f"{path.name}: expected a title up to 200 characters and a summary up to 600")
     if not data["body"].strip() or len(data["body"].encode("utf-8")) > 300000:
         raise ValueError(f"{path.name}: body must contain 1–300,000 UTF-8 bytes")
-    sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-    return data, sha
+    return data, git_blob_sha(raw)
 
 def order_key(path: Path) -> int:
     # Adding a new post moves it to the front. Editing an older one keeps its place.
@@ -44,8 +55,8 @@ def order_key(path: Path) -> int:
     except (OSError, ValueError):
         return 0
 
-def render(post: dict) -> dict:
-    result = subprocess.run(["node", "build/render.cjs", "--json"], cwd=ROOT, input=json.dumps(post),
+def render(data: dict, *options: str) -> dict:
+    result = subprocess.run(["node", "build/render.cjs", "--json", *options], cwd=ROOT, input=json.dumps(data, ensure_ascii=False),
                             text=True, encoding="utf-8", stdout=subprocess.PIPE, check=True)
     return json.loads(result.stdout)
 
@@ -53,12 +64,12 @@ def put(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
-def feeds(index, dates):
+def feeds(index, dates, home):
     base = "https://adrian-chu.github.io"
     rss = ET.Element("rss", version="2.0")
     channel = ET.SubElement(rss, "channel")
-    for key, value in {"title": "Adrian Chu’s Math Blog", "link": base + "/",
-                       "description": "Notes on minimal surfaces, min-max theory, and geometric analysis."}.items():
+    for key, value in {"title": home["title"], "link": base + "/",
+                       "description": home["summary"]}.items():
         ET.SubElement(channel, key).text = value
     ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
     urls = ET.Element("urlset", xmlns=ns)
@@ -78,6 +89,7 @@ def feeds(index, dates):
 def main():
     if not (ROOT / "site/assets/math-blog.css").is_file():
         raise SystemExit("Run npm ci and npm run build before python3 build/site.py.")
+    home, home_sha = load_home(ROOT / "pages/home.json")
     paths = list((ROOT / "posts").glob("*.json"))
     dates = {p.stem: order_key(p) for p in paths}
     paths.sort(key=lambda p: (-dates[p.stem], p.stem))
@@ -86,7 +98,6 @@ def main():
         shutil.rmtree(OUT)
     shutil.copytree(ROOT / "site", OUT, ignore=shutil.ignore_patterns(".*", "*.md", "__pycache__"))
     index = []
-    display_index = []
     for path, post, sha in published:
         slug = post["slug"]
         dest = OUT / slug / "index.html"
@@ -94,13 +105,13 @@ def main():
             raise ValueError(f"{slug} conflicts with an existing site page")
         rendered = render(post)
         labels = {"_titleHtml": rendered["titleHtml"], "_summaryHtml": rendered["summaryHtml"]}
-        put(dest, post_page(post | labels, rendered["html"]))
+        put(dest, post_page(post | labels, rendered["html"], home["title"]))
         (OUT / "post-data").mkdir(exist_ok=True)
         shutil.copyfile(path, OUT / "post-data" / path.name)
         index.append({k: post[k] for k in ("slug", "title", "summary")} | {"url": f"/{slug}/", "sha": sha})
-        display_index.append(index[-1] | labels)
-    put(OUT / "index.html", home_page(display_index))
-    feeds(index, dates)
+    put(OUT / "index.html", home_page(home, render({"home": home, "posts": index}, "--home")))
+    put(OUT / "home-data.json", json.dumps({"home": home, "sha": home_sha}, ensure_ascii=False, indent=2) + "\n")
+    feeds(index, dates, home)
     put(OUT / "blog-index.json", json.dumps(index, ensure_ascii=False, indent=2) + "\n")
     for slug, to in ALIASES.items():
         safe = html.escape(to, quote=True)
@@ -110,7 +121,7 @@ def main():
             f'<a href="{safe}">Continue to the blog</a></html>')
     put(OUT / "404.html", '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
         'content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/site.css">'
-        '<title>Page not found | Adrian Chu’s Math Blog</title><main style="max-width:40rem;margin:12vh auto;padding:1.25rem">'
+        f'<title>Page not found | {html.escape(home["title"])}</title><main style="max-width:40rem;margin:12vh auto;padding:1.25rem">'
         '<h1>Page not found</h1><p><a href="/">Return to the blog</a> or '
         '<a href="https://sites.google.com/view/adrianchu/">visit my personal website</a>.</p></main></html>')
     (OUT / ".nojekyll").touch()

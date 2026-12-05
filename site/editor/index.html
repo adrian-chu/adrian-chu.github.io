@@ -8,19 +8,24 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Writing studio · Adrian Chu</title>
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="font-size.css">
   <script type="module" src="editor.js"></script>
 </head>
 <body>
   <div class="studio">
     <header class="topbar">
-      <button id="toggle-sidebar" class="icon-button mobile-menu" title="Open posts" aria-label="Open posts" aria-expanded="false">☰</button>
+      <button id="toggle-sidebar" class="icon-button mobile-menu" title="Pages and posts" aria-label="Open pages and posts" aria-controls="sidebar" aria-expanded="false">☰</button>
       <a class="brand" href="../" aria-label="Back to Adrian Chu's site"><span class="brand-mark" aria-hidden="true">A</span><span>Writing studio<small>Adrian Chu</small></span></a>
       <span class="topbar-divider" aria-hidden="true"></span>
       <div class="save-indicator"><span id="save-dot" class="save-dot"></span><span id="save-state" role="status">Ready to write</span></div>
       <div class="topbar-actions"><a class="quiet-link" href="../" target="_blank" rel="noopener">View site <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg></a><button id="publish" class="primary-button">Review &amp; publish</button></div>
     </header>
     <div class="studio-layout">
-      <aside id="sidebar" class="sidebar" aria-label="Posts">
+      <aside id="sidebar" class="sidebar" aria-label="Pages and posts">
+        <div class="site-pages">
+          <h2>Site pages</h2>
+          <button type="button" class="post-item" id="open-home" aria-label="Edit home page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8M5 10v11h14V10M9 21v-8h6v8"/></svg><span><span class="post-item-title">Home page</span><small id="home-detail">Edit your blog homepage</small></span></button>
+        </div>
         <div class="sidebar-heading"><h2>Your posts</h2><button id="new-post" class="icon-button" title="New post" aria-label="New post">+</button></div>
         <label class="search-field"><span aria-hidden="true">⌕</span><input id="post-search" type="search" placeholder="Find a post" aria-label="Find a post"></label>
         <nav id="post-list" aria-label="Choose a post"><p class="sidebar-empty">Loading posts…</p></nav>
@@ -33,26 +38,28 @@
         </div>
         <div id="global-notice" class="notice" role="status" hidden></div>
         <div id="editor-layout" class="editor-layout">
-          <section class="writing-pane" aria-label="Post editor">
+          <section class="writing-pane" aria-label="Page or post editor">
             <div class="post-details">
-              <label class="sr-only" for="post-title">Post title</label><input id="post-title" class="post-title" maxlength="200" placeholder="Give your post a title" autocomplete="off">
-              <label class="sr-only" for="post-summary">Short description</label><textarea id="post-summary" class="post-summary" rows="2" maxlength="600" placeholder="Add a short description (optional)"></textarea>
+              <p id="home-help" class="home-help" hidden>Write a welcome above your list of posts. The list updates automatically when you publish a post.</p>
+              <label id="title-label" class="sr-only" for="post-title">Post title</label><input id="post-title" class="post-title" maxlength="200" placeholder="Give your post a title" autocomplete="off">
+              <label id="summary-label" class="sr-only" for="post-summary">Short description</label><textarea id="post-summary" class="post-summary" rows="2" maxlength="600" placeholder="Add a short description (optional)"></textarea>
               <details id="post-settings" class="post-settings"><summary>Post address <span id="slug-preview">your-post</span></summary><label for="post-slug">Address</label><div class="slug-input"><span>/</span><input id="post-slug" maxlength="80" placeholder="your-post" autocomplete="off" spellcheck="false"><span>/</span></div><p id="slug-help">This becomes the link to your post. Use lowercase letters, numbers, and hyphens.</p><a id="version-history" href="#" target="_blank" rel="noopener" hidden>Version history on GitHub</a></details>
             </div>
             <div class="format-toolbar" role="toolbar" aria-label="Format your writing">
               <button id="undo" class="tool-button" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H3V3m0 5c3-5 12-5 16 0 4 6-1 13-8 12"/></svg></button><button id="redo" class="tool-button" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8h5V3m0 5c-3-5-12-5-16 0-4 6 1 13 8 12"/></svg></button><span class="tool-divider"></span>
+              <label class="font-size-label" for="font-size">Font size <select id="font-size" aria-label="Font size" title="Set the size of selected text or the current paragraph"><option value="default">Default (14 pt)</option><option value="mixed" disabled>Mixed sizes</option><option value="8">8 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option><option value="14">14 pt</option><option value="16">16 pt</option><option value="18">18 pt</option><option value="20">20 pt</option><option value="24">24 pt</option><option value="28">28 pt</option><option value="32">32 pt</option><option value="36">36 pt</option><option value="48">48 pt</option><option value="60">60 pt</option><option value="72">72 pt</option></select></label><span class="tool-divider"></span>
               <button class="tool-button" data-format="bold" title="Bold (Ctrl/⌘ B)" aria-label="Bold"><strong>B</strong></button><button class="tool-button" data-format="italic" title="Italic (Ctrl/⌘ I)" aria-label="Italic"><em>I</em></button><button class="tool-button wide-tool" data-format="heading" title="Section heading" aria-label="Section heading">H₂</button><span class="tool-divider"></span>
               <button class="tool-button" data-format="bullet" title="Bulleted list" aria-label="Bulleted list">• ≡</button><button class="tool-button" data-format="numbered" title="Numbered list" aria-label="Numbered list">1.</button><button class="tool-button" data-format="quote" title="Quotation" aria-label="Quotation">❞</button><span class="tool-divider"></span>
               <button class="tool-button" data-format="link" title="Insert link (Ctrl/⌘ K)" aria-label="Insert link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-7 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m4 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/></svg></button>
               <button class="tool-button" data-format="image" title="Insert image from a URL" aria-label="Insert image"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg></button>
               <button class="tool-button wide-tool" data-format="inline-math" title="Inline equation" aria-label="Inline equation">x²</button><button class="tool-button wide-tool" data-format="display-math" title="Display equation" aria-label="Display equation">∑</button><button class="tool-button" data-format="divider" title="Horizontal divider" aria-label="Horizontal divider">—</button><span class="tool-divider"></span><button id="sections" class="tool-button sections-button" title="Jump to or reorder sections">Sections</button>
             </div>
-            <div class="body-editor"><label class="sr-only" for="body">Post text and LaTeX</label><textarea id="body" spellcheck="true" placeholder="Start writing…&#10;&#10;Type $x^2$ for inline mathematics, or use the equation buttons above."></textarea></div>
+            <div class="body-editor"><label id="body-label" class="sr-only" for="body">Post text and LaTeX</label><textarea id="body" spellcheck="true" placeholder="Start writing…&#10;&#10;Type $x^2$ for inline mathematics, or use the equation buttons above."></textarea></div>
             <div class="writing-footer"><span id="word-count">0 words</span><button id="writing-help" class="text-button">Writing tips</button><span class="footer-spacer"></span><span id="draft-updated"></span></div>
           </section>
           <section class="preview-pane" aria-label="Reader preview">
             <div class="preview-toolbar"><div><span class="preview-label">READER PREVIEW</span><span id="preview-status" role="status">Loading…</span></div><div class="device-switch" role="group" aria-label="Preview device"><button data-width="fit" class="fit-button" title="Fit the available width at actual size" aria-label="Fit preview" aria-pressed="true">Fit</button><button data-width="390" title="Phone preview" aria-label="Phone preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg></button><button data-width="768" title="Tablet preview" aria-label="Tablet preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M10 18h4"/></svg></button><button data-width="1024" title="Desktop preview" aria-label="Desktop preview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 22h8m-4-5v5"/></svg></button></div></div>
-            <div id="preview-stage" class="preview-stage"><div id="preview-canvas" class="preview-canvas"><iframe id="preview-frame" title="Live preview of your post" src="../preview/" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></div></div>
+            <div id="preview-stage" class="preview-stage"><div id="preview-canvas" class="preview-canvas"><iframe id="preview-frame" title="Live reader preview" src="../preview/" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></div></div>
             <div class="preview-footer"><span id="preview-dimensions">Desktop · 1024 px</span><span id="preview-hint">Click a paragraph to edit it.</span></div>
             <div id="preview-error" class="preview-error" role="alert" hidden></div>
           </section>
