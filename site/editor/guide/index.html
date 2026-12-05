@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Writing guide | Adrian Chu’s Math Blog</title>
+<link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/assets/blog.css">
+<style>
+.guide {width:min(44rem,calc(100% - 2.5rem));margin:clamp(2rem,6vw,4rem) auto;color:#26333a;line-height:1.45}
+.guide h1{font-size:clamp(2.4rem,6vw,3.6rem);margin:.15em 0 .3em;line-height:1.03}.guide h2{margin:1.65em 0 .35em;font-size:1.6em;line-height:1.1}
+.guide p{margin:.5em 0 .85em}.guide pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:#f0efeb;border-left:3px solid #8195a7}
+.guide code{font: .82em/1.5 ui-monospace,monospace}.guide a{text-decoration:underline}.guide li{margin:.45em 0}.guide .eyebrow{color:#58656a;font-size:.9rem;letter-spacing:.1em;text-transform:uppercase}.guide nav{margin-bottom:1.6rem}
+</style></head><body class="notebook"><main class="guide">
+<nav><a href="/editor/">← Back to the editor</a> · <a href="/">Read the blog</a></nav>
+<p class="eyebrow">Editor help</p><h1>Writing a math post</h1>
+<p>Your draft and the public article are separate. You can try out notation and change the wording as often as you like before publishing.</p>
+<h2>Write and typeset</h2>
+<p>Type ordinary paragraphs in the editor. Enclose an inline formula in single dollar signs. Put double dollar signs on separate lines for a displayed formula.</p>
+<pre><code>Suppose $M$ is a closed Riemannian manifold. An Einstein metric satisfies
+
+$$
+\operatorname{Ric}_g = \lambda g.
+$$</code></pre>
+<p>Inline formulas also work in post titles and summaries. Use a blank line between paragraphs. Start a heading with <code>##</code>, or a list item with <code>-</code>. The toolbar can insert these for you. To show a literal dollar sign, write <code>\$</code>. For a long calculation, use <code>\begin{aligned} … \end{aligned}</code> inside a displayed formula, with <code>\\</code> between lines.</p>
+<p>Math is rendered with KaTeX. Its <a href="https://katex.org/docs/supported.html" target="_blank" rel="noopener noreferrer">supported commands</a> include fractions, matrices, sums, and alignment. A full TeX document, a preamble, or an arbitrary LaTeX package cannot run in a post.</p>
+<p>Click a paragraph in the writing preview to jump to its source. Use <strong>Sections</strong> to jump to a heading or move its whole section up or down.</p>
+<h2>Keep a draft</h2>
+<p>The editor saves on this browser and device. Closing the tab is fine. Clearing site data or closing a private browsing session can erase drafts. Export a backup for safekeeping or to move a draft to another device. Published posts can be opened and revised from the editor.</p>
+<h2>Preview and publish</h2>
+<ol><li>Preview the article. Check your equations at both phone and desktop width.</li>
+<li>Choose <strong>Publish</strong> and review the title, URL, and post content. The existing live version stays in place while you write.</li>
+<li>Choose a GitHub publishing method. With <strong>GitHub’s website</strong>, follow the editor’s copy-and-paste instructions, review the file, and commit to <code>main</code> in your signed-in GitHub account. You can also publish directly from the editor using a fine-grained token for the blog repository with <strong>Contents</strong> read and write access. Enter the token only in your own editor’s publishing dialog. The editor keeps it in memory for that tab.</li>
+<li>After the commit, GitHub Pages builds the site. Your post appears on the public homepage when deployment finishes. Check <a href="https://github.com/adrian-chu/adrian-chu.github.io/actions" target="_blank" rel="noopener noreferrer">deployment status</a> if it takes longer than expected.</li></ol>
+<p>Publishing here only updates the blog. Your <a href="https://sites.google.com/view/adrianchu/">personal website on Google Sites</a> is separate.</p>
+</main></body></html>

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /editor/
+Disallow: /preview/
+Disallow: /post-data/
+Sitemap: https://adrian-chu.github.io/sitemap.xml

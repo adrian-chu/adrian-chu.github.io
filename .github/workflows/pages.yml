@@ -1,4 +1,4 @@
-name: Publish website
+name: Publish blog
 on:
   push:
     branches: [main]
@@ -13,10 +13,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install Pandoc
-        run: sudo apt-get update && sudo apt-get install -y pandoc
-      - name: Build pages
-        run: python3 build/site.py
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: python3 build/site.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

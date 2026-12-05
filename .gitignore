@@ -1,2 +1,12 @@
 _site/
 .DS_Store
+node_modules/
+__pycache__/
+site/assets/math-blog.css
+site/assets/math-blog-preview.js
+site/assets/math-blog-preview.js.LEGAL.txt
+site/assets/katex-fonts/
+site/assets/fonts/KaTeX_*
+site/assets/THIRD-PARTY-LICENSES.txt
+site/assets/math-blog-preview-fonts.css
+site/assets/preview-fonts.css

@@ -1,0 +1,17 @@
+{
+  "name": "adrian-math-blog-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared static publishing and browser preview renderer",
+  "scripts": {
+    "build": "node build/assets.cjs",
+    "test": "node --test build/*.test.cjs build/*.test.mjs"
+  },
+  "dependencies": {
+    "katex": "0.19.1",
+    "markdown-it": "15.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
