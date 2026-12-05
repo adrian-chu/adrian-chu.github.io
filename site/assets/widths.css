@@ -1,17 +1,17 @@
 /* Typography and spacing of the original p-widths database text block. */
 .widths-page {
-  font: 400 14pt/1.2 'Twentieth Century', Arial, sans-serif;
+  font: 400 14pt/1.2 var(--text-font);
   color: #000;
   overflow-wrap: break-word;
 }
 .widths-page h1 {
-  font: 700 18pt/1.2 'Twentieth Century', Arial, sans-serif;
+  font: 700 18pt/1.2 var(--text-font);
   letter-spacing: normal;
   color: #000;
   margin: 0 0 18px;
 }
 .widths-page h2 {
-  font: 700 1em/1.2 'Twentieth Century', Arial, sans-serif;
+  font: 700 1em/1.2 var(--text-font);
   color: #000;
   letter-spacing: normal;
   border: 0;

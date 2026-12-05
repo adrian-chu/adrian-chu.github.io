@@ -1,6 +1,6 @@
 /* Preserve the original lecture-page typography and table, in ordinary page flow. */
 .enum-page {
-  font: 400 14pt/1.2 "Twentieth Century", Arial, sans-serif;
+  font: 400 14pt/1.2 var(--text-font);
   color: #000;
   overflow-wrap: break-word;
 }
@@ -22,7 +22,7 @@
 .enum-page .enum-note { color: #999; }
 .enum-page .enum-bounds {
   border-collapse: collapse; border-spacing: 0; width: auto; max-width: 100%;
-  font: 400 15px/1.25 "Twentieth Century","Century Gothic",Futura,Avenir,"Gill Sans",Arial,sans-serif;
+  font: 400 15px/1.25 var(--text-font);
   background: #fff; color: #000; margin: 32px 0; table-layout: auto;
 }
 .enum-page .enum-bounds th, .enum-page .enum-bounds td {

@@ -8,7 +8,7 @@
   padding: 0 48px;
   margin: 0 auto;
   color: #212121;
-  font: 400 14pt/1.2 "Twentieth Century", Arial, sans-serif;
+  font: 400 14pt/1.2 var(--text-font);
   overflow-wrap: break-word;
 }
 .home-page *, .home-page *::after { box-sizing: border-box; }
@@ -43,7 +43,7 @@
 .home-page .home-disclosure > p { padding: 0 8px; margin: 0 0 1em; }
 .home-page .home-disclosure > ul { margin: 0 8px 16px; }
 .home-list-section { margin: 0 1.25%; padding: 32px 8px; }
-.home-page h2 { color: inherit; font: 700 14pt/1.2 "Twentieth Century", Arial, sans-serif; margin: 0; }
+.home-page h2 { color: inherit; font: 700 14pt/1.2 var(--text-font); margin: 0; }
 .home-page ul { margin: 0; padding-left: 20px; list-style: square; }
 .home-page li { margin: 6px 0 0; padding: 0; }
 .home-page li::marker { font-size: .8em; }
